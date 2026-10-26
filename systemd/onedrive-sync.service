@@ -5,6 +5,6 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=%h/bin/onedrive-sync
+ExecStart=%h/bin/onedrive-sync --auto-resync
 Nice=10
 IOSchedulingClass=idle

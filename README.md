@@ -43,4 +43,4 @@ mkdir -p "$ext" && cp gnome-extension/* "$ext/"
 gnome-extensions enable onedrive-sync@fredrik.local   # after restarting GNOME Shell
 ```
 
-The first run needs `onedrive-sync --resync` to establish the bisync baseline.
+The first run needs `onedrive-sync --resync` to establish the bisync baseline. The service runs `onedrive-sync --auto-resync`, which retries once with `--resync` when bisync aborts with "Must run --resync to recover".

@@ -1,6 +1,8 @@
 #!/bin/bash
 # Two-way sync between OneDrive: and ~/OneDrive using rclone bisync.
 # Pass --resync to (re)establish the baseline (needed first time or after filter changes).
+# Pass --auto-resync to retry once with --resync when bisync aborts with
+# "Must run --resync to recover" (used by the systemd service).
 LOG="$HOME/.local/state/rclone/onedrive-bisync.log"
 STATUS="$HOME/.local/state/rclone/onedrive-status.ini"
 start=$(wc -l < "$LOG" 2>/dev/null || echo 0)
@@ -13,23 +15,41 @@ set_status() { # state copied deleted message
     "$1" "$(date +%s)" "${2:-0}" "${3:-0}" "${4//$'\n'/ }" > "$tmp" && mv -f "$tmp" "$STATUS"
 }
 
+auto_resync=no
+args=()
+for a in "$@"; do
+  [ "$a" = --auto-resync ] && auto_resync=yes || args+=("$a")
+done
+
 set_status syncing
 trap 'set_status error 0 0 "Sync was interrupted"; exit 143' TERM INT
 
-rclone bisync OneDrive: "$HOME/OneDrive" \
-  --filters-file "$HOME/.config/rclone/onedrive-bisync-filters.txt" \
-  --create-empty-src-dirs \
-  --compare size,modtime \
-  --conflict-resolve newer --conflict-loser num \
-  --resync-mode newer \
-  --resilient --recover --max-lock 3h \
-  --max-delete 50 \
-  --fast-list --onedrive-delta \
-  --retries 3 --retries-sleep 2m --low-level-retries 20 \
-  --checkers 16 --transfers 8 \
-  --log-file "$LOG" --log-level INFO \
-  "$@"
+bisync() {
+  rclone bisync OneDrive: "$HOME/OneDrive" \
+    --filters-file "$HOME/.config/rclone/onedrive-bisync-filters.txt" \
+    --create-empty-src-dirs \
+    --compare size,modtime \
+    --conflict-resolve newer --conflict-loser num \
+    --resync-mode newer \
+    --resilient --recover --max-lock 3h \
+    --max-delete 50 \
+    --fast-list --onedrive-delta \
+    --retries 3 --retries-sleep 2m --low-level-retries 20 \
+    --checkers 16 --transfers 8 \
+    --log-file "$LOG" --log-level INFO \
+    "$@"
+}
+
+bisync "${args[@]}"
 rc=$?
+
+# A critical bisync error leaves no usable baseline; recover with a resync
+if [ $rc -ne 0 ] && [ "$auto_resync" = yes ] && [[ " ${args[*]} " != *" --resync "* ]] &&
+   tail -n +"$((start + 1))" "$LOG" | grep -q 'Must run --resync to recover'; then
+  echo "$(date '+%Y/%m/%d %H:%M:%S') NOTICE: onedrive-sync: retrying with --resync" >> "$LOG"
+  bisync "${args[@]}" --resync
+  rc=$?
+fi
 
 # Update the top-bar widget; only failures get a popup notification
 run=$(tail -n +"$((start + 1))" "$LOG")

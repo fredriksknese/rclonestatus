@@ -196,7 +196,7 @@ mv -f "$BIN_DIR/onedrive-sync.tmp" "$BIN_DIR/onedrive-sync"
 
 info "Installing systemd user units (every $INTERVAL)"
 mkdir -p "$UNIT_DIR"
-sed "s|^ExecStart=.*|ExecStart=$BIN_DIR/onedrive-sync|; s|OneDrive <->|$REMOTE: <->|" \
+sed "s|^ExecStart=.*|ExecStart=$BIN_DIR/onedrive-sync --auto-resync|; s|OneDrive <->|$REMOTE: <->|" \
   "$SRC/systemd/onedrive-sync.service" > "$UNIT_DIR/onedrive-sync.service"
 sed "s|^OnUnitInactiveSec=.*|OnUnitInactiveSec=$INTERVAL|" \
   "$SRC/systemd/onedrive-sync.timer" > "$UNIT_DIR/onedrive-sync.timer"
